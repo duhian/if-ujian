@@ -62,9 +62,12 @@
         const DB_KEY = 'smartcbt_pro_db_v1';
         const CLOUD_CONFIG_KEY = 'smartcbt_pro_cloud_url_v1';
         const DEFAULT_FIREBASE_URL = 'https://if-ujian-default-rtdb.firebaseio.com';
+        const ALT_FIREBASE_URL = 'https://if-ujian-default-rtdb.asia-southeast1.firebasedatabase.app';
 
-        let cloudSyncUrl = (localStorage.getItem(CLOUD_CONFIG_KEY) || DEFAULT_FIREBASE_URL).trim();
-        let cloudSyncStatus = cloudSyncUrl ? 'connected' : 'local';
+        let savedUrl = (localStorage.getItem(CLOUD_CONFIG_KEY) || '').trim();
+        let cloudSyncUrl = (savedUrl && savedUrl.startsWith('https://')) ? savedUrl : DEFAULT_FIREBASE_URL;
+        let cloudSyncStatus = cloudSyncUrl ? 'connecting' : 'local';
+        let cloudLastError = '';
         let cloudPollInterval = null;
 
         // State Aplikasi
@@ -350,34 +353,60 @@
         function normalizeFirebaseEndpoint(baseUrl) {
             if (!baseUrl) return '';
             let clean = baseUrl.trim().replace(/\/+$/, '');
+            // Jika user menempelkan link console.firebase.google.com, konversi otomatis ke endpoint RTDB
+            if (clean.includes('console.firebase.google.com')) {
+                clean = DEFAULT_FIREBASE_URL;
+            }
             if (!clean.endsWith('.json')) {
                 clean += '/smartcbt_pro_db.json';
             }
             return clean;
         }
 
+        async function fetchWithFallbackRegion(primaryBaseUrl, options = undefined) {
+            const primaryEndpoint = normalizeFirebaseEndpoint(primaryBaseUrl);
+            try {
+                const res = await fetch(primaryEndpoint, options);
+                if (res.ok) return res;
+                // Jika 404 pada .firebaseio.com karena server di Singapore, coba domain asia-southeast1 otomatis
+                if (res.status === 404 && primaryBaseUrl === DEFAULT_FIREBASE_URL) {
+                    const altRes = await fetch(normalizeFirebaseEndpoint(ALT_FIREBASE_URL), options);
+                    if (altRes.ok) {
+                        cloudSyncUrl = ALT_FIREBASE_URL;
+                        localStorage.setItem(CLOUD_CONFIG_KEY, ALT_FIREBASE_URL);
+                        return altRes;
+                    }
+                }
+                throw new Error('HTTP ' + res.status + (res.status === 401 ? ' (Rules Firebase Expired/Ditolak)' : ''));
+            } catch (err) {
+                throw err;
+            }
+        }
+
         async function syncFromCloud(silent = true) {
             if (!cloudSyncUrl) return false;
             try {
-                const endpoint = normalizeFirebaseEndpoint(cloudSyncUrl);
-                const res = await fetch(endpoint);
-                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const res = await fetchWithFallbackRegion(cloudSyncUrl);
                 const remoteData = await res.json();
                 if (remoteData && remoteData.users && remoteData.subjects) {
                     db = remoteData;
                     localStorage.setItem(DB_KEY, JSON.stringify(db));
                     cloudSyncStatus = 'connected';
+                    cloudLastError = '';
                     if (!activeExam) render();
                     if (!silent) showToast('Database berhasil disinkronkan dari Cloud!', 'success');
                     return true;
                 } else if (remoteData === null) {
                     // Inisialisasi data awal ke Firebase jika masih kosong
                     await pushToCloud();
+                    if (!activeExam) render();
                     return true;
                 }
             } catch (err) {
                 cloudSyncStatus = 'error';
-                if (!silent) showToast('Gagal terhubung ke Cloud Sync. Menggunakan data lokal.', 'error');
+                cloudLastError = err.message || 'Koneksi terputus';
+                if (!activeExam) render();
+                if (!silent) showToast(`Gagal terhubung ke Firebase: ${cloudLastError}`, 'error');
             }
             return false;
         }
@@ -385,19 +414,20 @@
         async function pushToCloud() {
             if (!cloudSyncUrl) return;
             try {
-                const endpoint = normalizeFirebaseEndpoint(cloudSyncUrl);
-                const res = await fetch(endpoint, {
+                const res = await fetchWithFallbackRegion(cloudSyncUrl, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(db)
                 });
                 if (res.ok) {
                     cloudSyncStatus = 'connected';
+                    cloudLastError = '';
                 } else {
                     cloudSyncStatus = 'error';
                 }
             } catch (e) {
                 cloudSyncStatus = 'error';
+                cloudLastError = e.message || 'Gagal menulis data';
             }
         }
 
@@ -490,8 +520,11 @@
             if (!cloudSyncUrl) {
                 return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Mode Lokal</span>`;
             }
+            if (cloudSyncStatus === 'connecting') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200"><span class="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping"></span> Menghubungkan Cloud...</span>`;
+            }
             if (cloudSyncStatus === 'error') {
-                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Cloud Offline (Lokal)</span>`;
+                return `<span title="${cloudLastError}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200 cursor-help"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Cloud Offline (${cloudLastError || 'Lokal'})</span>`;
             }
             return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Cloud Sync Aktif</span>`;
         }
