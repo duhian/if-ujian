@@ -232,7 +232,8 @@
                         name: 'Matematika Wajib',
                         kkm: 75,
                         duration: 90,
-                        active: true
+                        active: true,
+                        randomizeQuestions: true
                     },
                     {
                         id: 'sub-ipa',
@@ -240,7 +241,8 @@
                         name: 'Biologi Terapan',
                         kkm: 78,
                         duration: 60,
-                        active: true
+                        active: true,
+                        randomizeQuestions: false
                     }
                 ],
                 questions: [
@@ -1371,6 +1373,20 @@
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                         <!-- Form Input Manual & Upload CSV -->
                         <div class="lg:col-span-5 space-y-5">
+                            <!-- Pengaturan Acak Soal & Ujian -->
+                            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-3">
+                                <div>
+                                    <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                                        <i data-lucide="shuffle" class="w-4 h-4 text-blue-600"></i> Acak Urutan Soal
+                                    </h3>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Urutan nomor soal diacak otomatis untuk setiap siswa.</p>
+                                </div>
+                                <label class="inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" ${mySubject.randomizeQuestions ? 'checked' : ''} onchange="toggleSubjectRandomize('${mySubject.id}', this.checked)" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 relative"></div>
+                                </label>
+                            </div>
+
                             <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
                                 <div class="flex items-center justify-between">
                                     <h3 class="font-bold text-slate-900 text-sm">Upload Soal Template CSV</h3>
@@ -1383,9 +1399,29 @@
                             </div>
 
                             <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-                                <h3 class="font-bold text-slate-900 text-sm mb-3">Tambah Soal Manual</h3>
+                                <h3 class="font-bold text-slate-900 text-sm mb-3">Tambah Soal Manual (Teks / Gambar)</h3>
                                 <form onsubmit="addManualQuestion(event, '${mySubject.id}')" class="space-y-3">
                                     <textarea id="q-text" rows="2" required placeholder="Tulis pertanyaan di sini..." class="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl"></textarea>
+
+                                    <!-- Lampiran Gambar Soal (Opsional) -->
+                                    <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
+                                                <i data-lucide="image" class="w-3.5 h-3.5 text-blue-600"></i> Gambar Soal (Opsional)
+                                            </span>
+                                            <label class="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-600 border border-blue-200 rounded-lg text-[11px] font-semibold cursor-pointer transition">
+                                                Pilih Gambar
+                                                <input id="q-image-file" type="file" accept="image/*" onchange="handleQuestionImageSelect(event)" class="hidden">
+                                            </label>
+                                        </div>
+                                        <input id="q-image-url" type="url" oninput="previewQuestionImageUrl(this.value)" placeholder="Atau tempel URL gambar (https://...)" class="w-full px-2.5 py-1.5 text-[11px] bg-white border border-slate-200 rounded-lg">
+                                        <input id="q-image-data" type="hidden" value="">
+                                        <div id="q-image-preview-box" class="hidden relative pt-1">
+                                            <img id="q-image-preview" src="" alt="Preview Soal" class="max-h-36 rounded-lg border border-slate-200 mx-auto object-contain bg-white">
+                                            <button type="button" onclick="clearQuestionImageInput()" class="mt-1.5 text-[11px] text-rose-600 hover:underline font-medium block mx-auto">Hapus Gambar</button>
+                                        </div>
+                                    </div>
+
                                     ${['A', 'B', 'C', 'D', 'E'].map(opt => `
                                         <div class="flex items-center gap-2">
                                             <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">${opt}</span>
@@ -1414,16 +1450,21 @@
                             <div class="flex items-center justify-between mb-4">
                                 <div>
                                     <h3 class="font-bold text-slate-900">Bank Soal: ${mySubject.name}</h3>
-                                    <p class="text-xs text-slate-500">Total ${myQuestions.length} soal aktif • KKM: ${mySubject.kkm} • Durasi: ${mySubject.duration} menit</p>
+                                    <p class="text-xs text-slate-500">Total ${myQuestions.length} soal aktif • KKM: ${mySubject.kkm} • Urutan: <strong>${mySubject.randomizeQuestions ? 'Diacak' : 'Berurutan'}</strong></p>
                                 </div>
                             </div>
-                            <div class="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                            <div class="space-y-3 max-h-[680px] overflow-y-auto pr-1">
                                 ${myQuestions.length === 0 ? '<p class="text-xs text-slate-500">Belum ada soal untuk mata pelajaran ini.</p>' : myQuestions.map((q, idx) => `
-                                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+                                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2.5">
                                         <div class="flex items-start justify-between gap-2">
                                             <p class="text-xs font-semibold text-slate-900"><span class="text-blue-600 mr-1">${idx + 1}.</span> ${q.question}</p>
                                             <button onclick="deleteQuestion('${q.id}')" class="text-rose-500 hover:text-rose-700 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                                         </div>
+                                        ${q.image ? `
+                                            <div class="rounded-lg overflow-hidden border border-slate-200 bg-white p-1.5 inline-block">
+                                                <img src="${q.image}" alt="Gambar Soal ${idx + 1}" class="max-h-40 rounded object-contain">
+                                            </div>
+                                        ` : ''}
                                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-600">
                                             ${['A', 'B', 'C', 'D', 'E'].map(o => `
                                                 <div class="${q.answer === o ? 'font-bold text-emerald-700' : ''}">${o}. ${q.options[o]} ${q.answer === o ? '✓' : ''}</div>
@@ -1502,21 +1543,31 @@
                                     const snaps = r.snapshots || [];
                                     return `
                                         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
-                                            <div class="flex items-center justify-between mb-3">
+                                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                                                 <div>
                                                     <h4 class="font-bold text-sm text-slate-900">${st.name} <span class="text-xs font-normal text-slate-500">(${st.kelas})</span></h4>
                                                     <p class="text-[11px] text-slate-500">Selesai: ${r.submittedAt} • Nilai: <strong>${r.score}</strong></p>
                                                 </div>
-                                                <span class="px-2.5 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg">${snaps.length} Jepretan</span>
+                                                ${snaps.length > 0 ? `
+                                                    <button onclick="deleteAllSnapshots('${r.id}')" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition">
+                                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus Semua Foto (${snaps.length})
+                                                    </button>
+                                                ` : ''}
                                             </div>
-                                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                                ${snaps.map(sp => `
-                                                    <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
-                                                        <img src="${sp.image}" alt="Snapshot ${st.name}" class="w-full aspect-4/3 object-cover">
-                                                        <p class="text-[10px] text-slate-300 px-2 py-1 truncate">${sp.timestamp}</p>
-                                                    </div>
-                                                `).join('')}
-                                            </div>
+                                            ${snaps.length === 0 ? '<p class="text-xs text-slate-400 italic">Tidak ada foto tersimpan.</p>' : `
+                                                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                                                    ${snaps.map((snap, sIdx) => `
+                                                        <div class="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+                                                            <img src="${snap.image}" alt="Snapshot ${sIdx + 1}" class="w-full aspect-4/3 object-cover">
+                                                            <button onclick="deleteSingleSnapshot('${r.id}', ${sIdx})" title="Hapus Foto Ini"
+                                                                class="absolute top-1.5 right-1.5 p-1.5 bg-rose-600/90 hover:bg-rose-700 text-white rounded-lg shadow-xs transition">
+                                                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                                            </button>
+                                                            <div class="px-2 py-1 bg-slate-900/90 text-[10px] text-slate-300 truncate">${snap.timestamp}</div>
+                                                        </div>
+                                                    `).join('')}
+                                                </div>
+                                            `}
                                         </div>
                                     `;
                                 }).join('')}
@@ -1527,7 +1578,7 @@
             } else if (currentTab === 'profile') {
                 contentHTML = `
                     <div class="max-w-lg bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-                        <h3 class="font-bold text-slate-900 mb-4">Perbarui Profil & Kata Sandi Guru</h3>
+                        <h3 class="font-bold text-slate-900 mb-4">Perbarui Profil & Kata Sandi</h3>
                         <form onsubmit="updateTeacherProfile(event)" class="space-y-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap & Gelar</label>
@@ -1549,7 +1600,7 @@
                 `;
             }
 
-            return renderDashboardShell('Guru Mata Pelajaran', [
+            return renderDashboardShell(`Guru Mapel • ${mySubject.name}`, [
                 { id: 'questions', label: 'Bank Soal & Upload', icon: 'file-text' },
                 { id: 'grades', label: 'Nilai, Remidi & Cetak', icon: 'award' },
                 { id: 'proctoring', label: 'Kamera Pengawas', icon: 'camera' },
@@ -1557,9 +1608,73 @@
             ], contentHTML);
         }
 
+        function toggleSubjectRandomize(subjectId, isRandom) {
+            const sub = db.subjects.find(s => s.id === subjectId);
+            if (!sub) return;
+            sub.randomizeQuestions = isRandom;
+            saveDB();
+            showToast(isRandom ? 'Mode Acak Soal diaktifkan untuk siswa.' : 'Soal akan ditampilkan berurutan.', 'success');
+            render();
+        }
+
+        function handleQuestionImageSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const img = new Image();
+                img.onload = function () {
+                    const maxW = 720;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxW) {
+                        h = Math.round((h * maxW) / w);
+                        w = maxW;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressed = canvas.toDataURL('image/jpeg', 0.78);
+
+                    document.getElementById('q-image-data').value = compressed;
+                    document.getElementById('q-image-url').value = '';
+                    document.getElementById('q-image-preview').src = compressed;
+                    document.getElementById('q-image-preview-box').classList.remove('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function previewQuestionImageUrl(url) {
+            const clean = url.trim();
+            const box = document.getElementById('q-image-preview-box');
+            const prev = document.getElementById('q-image-preview');
+            if (clean) {
+                document.getElementById('q-image-data').value = '';
+                prev.src = clean;
+                box.classList.remove('hidden');
+            } else if (!document.getElementById('q-image-data').value) {
+                box.classList.add('hidden');
+            }
+        }
+
+        function clearQuestionImageInput() {
+            const f = document.getElementById('q-image-file');
+            if (f) f.value = '';
+            document.getElementById('q-image-data').value = '';
+            document.getElementById('q-image-url').value = '';
+            document.getElementById('q-image-preview').src = '';
+            document.getElementById('q-image-preview-box').classList.add('hidden');
+        }
+
         function addManualQuestion(e, subjectId) {
             e.preventDefault();
             const question = document.getElementById('q-text').value.trim();
+            const imageData = document.getElementById('q-image-data').value.trim();
+            const imageUrl = document.getElementById('q-image-url').value.trim();
             const options = {
                 A: document.getElementById('q-opt-A').value.trim(),
                 B: document.getElementById('q-opt-B').value.trim(),
@@ -1573,6 +1688,7 @@
                 id: 'q-' + Date.now(),
                 subjectId,
                 question,
+                image: imageData || imageUrl || '',
                 options,
                 answer
             });
@@ -1646,6 +1762,28 @@
                 showToast('Data nilai dihapus.', 'info');
                 render();
             }, 'Hapus', true);
+        }
+
+        function deleteSingleSnapshot(resId, snapIdx) {
+            const r = db.results.find(x => x.id === resId);
+            if (!r || !r.snapshots) return;
+            showConfirm('Hapus Jepretan Kamera?', 'Foto pengawasan ini akan dihapus secara permanen dari database.', () => {
+                r.snapshots.splice(snapIdx, 1);
+                saveDB();
+                showToast('Jepretan kamera dihapus.', 'info');
+                render();
+            }, 'Hapus Foto', true);
+        }
+
+        function deleteAllSnapshots(resId) {
+            const r = db.results.find(x => x.id === resId);
+            if (!r) return;
+            showConfirm('Hapus Semua Jepretan Siswa Ini?', 'Seluruh rekaman foto wajah siswa pada ujian ini akan dihapus (nilai ujian tetap aman).', () => {
+                r.snapshots = [];
+                saveDB();
+                showToast('Semua jepretan kamera siswa berhasil dibersihkan.', 'success');
+                render();
+            }, 'Hapus Semua', true);
         }
 
         function updateTeacherProfile(e) {
@@ -1937,22 +2075,32 @@
         }
 
         async function retryProctoringCamera(deviceId = '') {
-            await initProctoringCamera(deviceId, true);
+            const ok = await initProctoringCamera(deviceId, true);
             render();
-            attachStreamToVideoElement();
+            if (ok) attachStreamToVideoElement();
+        }
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
         }
 
         function startExamSession(subjectId) {
             const sub = db.subjects.find(s => s.id === subjectId);
-            const qList = db.questions.filter(q => q.subjectId === subjectId);
-            if (!sub || qList.length === 0) {
+            const rawQuestions = db.questions.filter(q => q.subjectId === subjectId);
+            if (!sub || rawQuestions.length === 0) {
                 showToast('Soal ujian belum tersedia.', 'error');
                 return;
             }
+            const qList = sub.randomizeQuestions ? shuffleArray(rawQuestions) : rawQuestions;
 
             showConfirm(
                 `Mulai Ujian ${sub.name}?`,
-                `Durasi waktu ${sub.duration} menit dengan ${qList.length} soal. Saat menekan "Ya, Lanjutkan", browser akan meminta izin akses kamera pengawas.`,
+                `Durasi waktu ${sub.duration} menit dengan ${qList.length} soal${sub.randomizeQuestions ? ' (urutan diacak)' : ''}. Saat menekan "Ya, Lanjutkan", browser akan meminta izin akses kamera pengawas.`,
                 async () => {
                     examState = {
                         active: true,
@@ -2030,6 +2178,12 @@
                                     <span>Ragu-ragu</span>
                                 </label>
                             </div>
+
+                            ${q.image ? `
+                                <div class="mb-5 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex justify-center">
+                                    <img src="${q.image}" alt="Ilustrasi Soal" class="max-h-72 rounded-xl object-contain">
+                                </div>
+                            ` : ''}
 
                             <p class="text-base sm:text-lg font-medium text-slate-900 leading-relaxed mb-6">${q.question}</p>
 
