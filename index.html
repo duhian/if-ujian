@@ -109,10 +109,12 @@
          */
         const STORAGE_KEY = 'smartcbt_pro_db_v1';
         const CLOUD_CONFIG_KEY = 'smartcbt_pro_cloud_url_v1';
+        const DEFAULT_FIREBASE_URL = 'https://if-ujian-default-rtdb.firebaseio.com';
 
-        let dbSyncMode = 'local'; // 'local' | 'static-json' | 'cloud-sync'
-        let cloudDbUrl = localStorage.getItem(CLOUD_CONFIG_KEY) || '';
+        let dbSyncMode = 'cloud-sync'; // 'local' | 'static-json' | 'cloud-sync'
+        let cloudDbUrl = (localStorage.getItem(CLOUD_CONFIG_KEY) || DEFAULT_FIREBASE_URL).trim();
         let cloudPollInterval = null;
+        let isSavingToCloud = false;
 
         // Helper: Generate Gambar Simulasi Proctoring Canvas (untuk seed data & fallback webcam)
         function generateSimulatedSnapshot(studentName, subjectName, timestampStr) {
@@ -395,37 +397,67 @@
             }
 
             if (cloudDbUrl) {
+                isSavingToCloud = true;
                 try {
                     const cleanUrl = cloudDbUrl.replace(/\/$/, '') + '/smartcbt_db.json';
-                    await fetch(cleanUrl, {
+                    const res = await fetch(cleanUrl, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(db)
                     });
-                    dbSyncMode = 'cloud-sync';
+                    if (res.ok) {
+                        dbSyncMode = 'cloud-sync';
+                    }
                 } catch (err) {
                     console.warn('Cloud sync gagal:', err);
+                } finally {
+                    isSavingToCloud = false;
                 }
             }
         }
 
+        async function pullFromCloudDatabase(silent = false) {
+            if (!cloudDbUrl || isSavingToCloud) return false;
+            try {
+                const cleanUrl = cloudDbUrl.replace(/\/$/, '') + '/smartcbt_db.json';
+                const res = await fetch(cleanUrl, { cache: 'no-store' });
+                if (res.ok) {
+                    const remoteData = await res.json();
+                    if (remoteData && remoteData.users && remoteData.subjects) {
+                        const localStr = JSON.stringify(db);
+                        const remoteStr = JSON.stringify(remoteData);
+                        if (localStr !== remoteStr) {
+                            db = remoteData;
+                            localStorage.setItem(STORAGE_KEY, remoteStr);
+                            if (!examState.active) {
+                                render();
+                            }
+                        }
+                        dbSyncMode = 'cloud-sync';
+                        return true;
+                    } else if (remoteData === null) {
+                        // Database Firebase masih kosong, unggah struktur awal secara otomatis
+                        await saveDB();
+                        dbSyncMode = 'cloud-sync';
+                        return true;
+                    }
+                }
+            } catch (e) {
+                if (!silent) console.warn('Gagal memuat dari Cloud URL:', e);
+            }
+            return false;
+        }
+
         async function initExternalDatabaseSync() {
             if (cloudDbUrl) {
-                try {
-                    const cleanUrl = cloudDbUrl.replace(/\/$/, '') + '/smartcbt_db.json';
-                    const res = await fetch(cleanUrl);
-                    if (res.ok) {
-                        const remoteData = await res.json();
-                        if (remoteData && remoteData.users && remoteData.subjects) {
-                            db = remoteData;
-                            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-                            dbSyncMode = 'cloud-sync';
-                            render();
-                            return;
-                        }
+                const synced = await pullFromCloudDatabase(false);
+                if (synced) {
+                    render();
+                    if (!cloudPollInterval) {
+                        // Sinkronisasi berkala setiap 12 detik agar nilai & foto kamera dari HP siswa langsung masuk ke laptop Guru/Admin
+                        cloudPollInterval = setInterval(() => pullFromCloudDatabase(true), 12000);
                     }
-                } catch (e) {
-                    console.warn('Gagal memuat dari Cloud URL:', e);
+                    return;
                 }
             }
 
@@ -1276,16 +1308,10 @@
 
         function saveCloudDbConfig() {
             const val = document.getElementById('cloud-url-input').value.trim();
-            cloudDbUrl = val;
-            if (val) {
-                localStorage.setItem(CLOUD_CONFIG_KEY, val);
-                saveDB();
-                showToast('URL Cloud Database disimpan & disinkronkan!', 'success');
-            } else {
-                localStorage.removeItem(CLOUD_CONFIG_KEY);
-                dbSyncMode = 'local';
-                showToast('Cloud Sync dinonaktifkan.', 'info');
-            }
+            cloudDbUrl = val || DEFAULT_FIREBASE_URL;
+            localStorage.setItem(CLOUD_CONFIG_KEY, cloudDbUrl);
+            saveDB();
+            showToast('URL Cloud Database disimpan & disinkronkan!', 'success');
             render();
         }
 
